@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Button,
+  Modal,
   SearchField,
   Table,
   Pagination
@@ -17,7 +18,8 @@ import {
   ViewIcon,
   ShoppingBag01Icon,
   CheckmarkCircle01Icon,
-  PencilEdit02Icon
+  PencilEdit02Icon,
+  Delete02Icon
 } from 'hugeicons-react'
 import { orderService } from '../services'
 import { downloadOrderPdf } from '../utils/receiptPdf'
@@ -36,6 +38,37 @@ export default function Orders() {
   const { data: orders, loading, error, refetch, setData: setOrders } = useOrdersData()
   const { invalidate } = useDataCache()
   const [actionError, setActionError] = useState('')
+  const [orderToDelete, setOrderToDelete] = useState(null)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
+
+  const requestDeleteOrder = (order) => {
+    setActionError('')
+    setDeleteError('')
+    setOrderToDelete(order)
+  }
+
+  const confirmDeleteOrder = async () => {
+    if (!orderToDelete) return
+    setIsDeleting(true)
+    setDeleteError('')
+    setActionError('')
+    try {
+      await orderService.deleteOrder(orderToDelete.documentId)
+      setOrders((prev) => (prev || []).filter((o) => o.documentId !== orderToDelete.documentId))
+      invalidate([
+        CACHE_KEYS.orders,
+        CACHE_KEYS.invoices,
+        CACHE_KEYS.customers,
+        CACHE_KEYS.calendarEvents
+      ])
+      setOrderToDelete(null)
+    } catch (err) {
+      setDeleteError(err?.message || 'Failed to delete order.')
+    } finally {
+      setIsDeleting(false)
+    }
+  }
 
   // Toggle Complete Order Status
   const handleToggleCompleteOrder = async (order) => {
@@ -390,6 +423,16 @@ export default function Orders() {
                                   <CheckmarkCircle01Icon className="w-3.5 h-3.5" />
                                 </button>
                               )}
+
+                              {/* Delete Order Button */}
+                              <button
+                                type="button"
+                                onClick={() => requestDeleteOrder(order)}
+                                title="Delete Order"
+                                className="p-1.5 rounded-lg hover:bg-rose-50 text-black/60 hover:text-rose-600 transition-colors cursor-pointer"
+                              >
+                                <Delete02Icon className="w-4 h-4" />
+                              </button>
                             </div>
                           </Table.Cell>
                         </Table.Row>
@@ -435,6 +478,79 @@ export default function Orders() {
           </div>
         )}
       </div>
+
+      {/* HEROUI MODAL: DELETE ORDER CONFIRMATION */}
+      <Modal
+        isOpen={Boolean(orderToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) {
+            setDeleteError('')
+            setOrderToDelete(null)
+          }
+        }}
+      >
+        <Modal.Backdrop className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <Modal.Container className="w-full max-w-md">
+            <Modal.Dialog className="bg-white rounded-2xl border border-[#edf0f5] shadow-2xl p-6 space-y-4">
+              <div className="flex flex-col items-center">
+                <div className="size-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100 shadow-xs">
+                  <Alert02Icon className="size-5" />
+                </div>
+                <Modal.Heading className="text-base font-bold text-[#171725] pt-3.5">
+                  Delete Order
+                </Modal.Heading>
+                <p className="text-xs text-center text-black/60 leading-relaxed pt-1">
+                  Are you sure you want to delete order{' '}
+                  <strong className="text-[#171725] font-semibold font-mono">
+                    {orderToDelete?.id}
+                  </strong>
+                  {orderToDelete?.clientName ? (
+                    <>
+                      {' '}
+                      for{' '}
+                      <strong className="text-[#171725] font-semibold">
+                        {orderToDelete.clientName}
+                      </strong>
+                    </>
+                  ) : null}
+                  ? This action cannot be undone.
+                </p>
+              </div>
+
+              {deleteError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold text-center">
+                  {deleteError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5">
+                <Button
+                  type="button"
+                  variant="light"
+                  isDisabled={isDeleting}
+                  onPress={() => {
+                    setDeleteError('')
+                    setOrderToDelete(null)
+                  }}
+                  className="px-3.5 py-2 text-xs font-semibold text-black/60 hover:text-black rounded-xl cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="solid"
+                  onPress={confirmDeleteOrder}
+                  isDisabled={isDeleting}
+                  className="px-4 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Delete02Icon className="size-3.5" />
+                  <span>{isDeleting ? 'Deleting...' : 'Confirm Delete'}</span>
+                </Button>
+              </div>
+            </Modal.Dialog>
+          </Modal.Container>
+        </Modal.Backdrop>
+      </Modal>
 
     </div>
   )
